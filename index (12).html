@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مساعد تحضير الدروس الذكي</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef2f1;--card:#fff;--ink:#14302f;--mut:#5d7170;--pri:#0f4c4a;--pri2:#e3efed;--acc:#a8741a;--bd:#d3dedc;--bad:#a3322b;--ok:#1f6b3a}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1a1a;--card:#152524;--ink:#e6efee;--mut:#9ab0ae;--pri:#59b3ae;--pri2:#1c3534;--acc:#e0b25a;--bd:#2a4140;--bad:#ff8d85;--ok:#7bd69b}}
+*{box-sizing:border-box}
+body{margin:0;font-family:Tajawal,system-ui,sans-serif;background:var(--bg);color:var(--ink);line-height:1.7}
+header{background:var(--pri);color:#fff;padding:14px 16px}
+header h1{margin:0;font-size:1.25rem}header p{margin:2px 0 0;font-size:.85rem;opacity:.85}
+nav{display:flex;gap:6px;overflow-x:auto;padding:8px;background:var(--card);border-bottom:1px solid var(--bd);position:sticky;top:0;z-index:5}
+nav a{white-space:nowrap;padding:7px 12px;border-radius:8px;color:var(--ink);text-decoration:none;font-size:.9rem}
+nav a.on{background:var(--pri);color:#fff}
+@media(prefers-color-scheme:dark){nav a.on{color:#0e1a1a}}
+main{max-width:860px;margin:0 auto;padding:14px}
+h2{margin:6px 0 12px;font-size:1.2rem}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px;margin-bottom:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.stat b{display:block;font-size:1.8rem;color:var(--pri)}
+label{display:block;font-weight:500;margin:10px 0 3px;font-size:.92rem}
+input,select,textarea{width:100%;font:inherit;padding:9px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--ink)}
+textarea{min-height:80px}
+button,.btn{font:inherit;cursor:pointer;border:1px solid var(--pri);background:var(--pri);color:#fff;padding:8px 14px;border-radius:8px}
+@media(prefers-color-scheme:dark){button,.btn{color:#0e1a1a}}
+button.sec{background:transparent;color:var(--pri)}button.bad{background:transparent;color:var(--bad);border-color:var(--bad)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.item{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-bottom:1px solid var(--bd);padding:10px 0}
+.item:last-child{border:0}.item small,.mut{color:var(--mut)}
+.tag{display:inline-block;background:var(--pri2);color:var(--pri);border-radius:6px;padding:0 8px;font-size:.8rem;margin-inline-end:4px}
+.wip{border-inline-start:4px solid var(--acc)}
+#toast{position:fixed;bottom:14px;left:14px;right:14px;max-width:460px;margin:auto;padding:11px 14px;border-radius:8px;color:#fff;display:none;z-index:20}
+#toast.ok{background:var(--ok)}#toast.err{background:var(--bad)}
+@media(prefers-color-scheme:dark){#toast{color:#0e1a1a}}
+dialog{border:1px solid var(--bd);border-radius:10px;background:var(--card);color:var(--ink);width:min(92vw,520px)}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+</style>
+</head>
+<body>
+<header><h1>مساعد تحضير الدروس الذكي</h1><p>منصة ذكية لتحويل المصادر العلمية إلى دروس تعليمية متكاملة وقابلة للتحرير والتوثيق.</p></header>
+<nav id="nav"></nav>
+<main id="view"></main>
+<div id="toast" role="status"></div>
+<dialog id="dlg"></dialog>
+
+<script>
+/* ===== db.js : IndexedDB (v1). الترقية المستقبلية: أضف case جديدًا في onupgradeneeded دون حذف المخازن ===== */
+const DB={db:null,VER:1,STORES:['sources','lessons','projects','settings'],
+open(){return new Promise((ok,no)=>{const r=indexedDB.open('smart-lesson-assistant',this.VER);
+ r.onupgradeneeded=e=>{const d=r.result;/* v0→v1 */ if(e.oldVersion<1)for(const s of this.STORES)d.createObjectStore(s,{keyPath:'id'});
+  /* مثال لاحقًا: if(e.oldVersion<2){ ...إنشاء مخزن جديد أو فهرس... } */};
+ r.onsuccess=()=>{this.db=r.result;ok()};r.onerror=()=>no(r.error);r.onblocked=()=>no(new Error('أغلق بقية نوافذ التطبيق ثم أعد المحاولة'))})},
+run(s,mode,fn){return new Promise((ok,no)=>{const t=this.db.transaction(s,mode);let out;const q=fn(t.objectStore(s));if(q)q.onsuccess=()=>out=q.result;
+ t.oncomplete=()=>ok(out);t.onerror=()=>no(t.error);t.onabort=()=>no(t.error||new Error('أُلغيت العملية'))})},
+all:s=>DB.run(s,'readonly',o=>o.getAll()),get:(s,id)=>DB.run(s,'readonly',o=>o.get(id)),
+put:(s,v)=>DB.run(s,'readwrite',o=>o.put(v)),del:(s,id)=>DB.run(s,'readwrite',o=>o.delete(id))};
+const uid=()=>crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2,10);
+
+/* ===== أدوات ===== */
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtD=t=>t?new Date(t).toLocaleString('ar',{dateStyle:'medium',timeStyle:'short'}):'—';
+const fmtS=n=>n<1024?n+' بايت':n<1048576?(n/1024).toFixed(1)+' ك.ب':(n/1048576).toFixed(1)+' م.ب';
+let tt;function toast(m,t='ok'){const e=$('#toast');e.textContent=m;e.className=t;e.style.display='block';clearTimeout(tt);tt=setTimeout(()=>e.style.display='none',t==='ok'?3000:6000)}
+function dbErr(e){return e&&e.name==='QuotaExceededError'?'مساحة التخزين ممتلئة. احذف بعض المصادر أو صدّر نسخة احتياطية ثم أفرغ مساحة.':'تعذّر الحفظ: '+(e&&e.message||'خطأ غير معروف')}
+
+/* ===== settings.js ===== */
+const DEFAULT_SPEC=['العقيدة','الفقه وأصوله','التفسير وعلوم القرآن','الحديث وعلومه','السيرة والتاريخ الإسلامي','التربية','التعليم وطرق التدريس','أخرى'];
+const Settings={cache:{},async load(){for(const r of await DB.all('settings'))this.cache[r.id]=r.value;
+ if(!this.cache.specialties){await this.set('specialties',DEFAULT_SPEC)}},
+ async set(k,v){this.cache[k]=v;await DB.put('settings',{id:k,value:v})},get spec(){return this.cache.specialties||DEFAULT_SPEC}};
+const SRC_TYPES=['كتاب','بحث أو مقالة','محاضرة أو مذكرة','مرجع','أخرى'];
+const optList=(a,sel)=>a.map(x=>`<option ${x===sel?'selected':''}>${esc(x)}</option>`).join('');
+
+/* ===== ai-adapter.js : واجهة موحدة، لا ربط فعليًا ولا مفاتيح في هذه المرحلة ===== */
+const AI={providers:{},register(name,adapter){/* adapter = {generate(prompt,opts)} عبر وسيط خلفي آمن */this.providers[name]=adapter},
+ async generate(name,prompt,opts){const p=this.providers[name];if(!p)throw new Error('لم يُربط أي نموذج ذكاء اصطناعي بعد (مرحلة لاحقة).');return p.generate(prompt,opts)}};
+
+/* ===== library.js ===== */
+const EXT={pdf:'PDF',docx:'DOCX',epub:'EPUB',txt:'TXT'};
+const extOf=n=>(n.split('.').pop()||'').toLowerCase();
+const Library={async add(files){const have=await DB.all('sources');let n=0;
+ for(const f of files){const e=extOf(f.name);
+  if(!EXT[e]){toast(`«${f.name}» غير مدعوم. الأنواع المقبولة: PDF وDOCX وEPUB وTXT`,'err');continue}
+  const lite=have.find(s=>!s.file&&s.fileName===f.name&&s.size===f.size);
+  if(lite){try{Object.assign(lite,{file:f,lastModified:f.lastModified,mime:f.type,updatedAt:Date.now()});await DB.put('sources',lite);n++;toast(`أُرفق الملف بالمصدر «${lite.title}» الذي كان بلا ملف.`)}catch(err){toast(dbErr(err),'err')}continue}
+  if(have.some(s=>s.fileName===f.name&&s.size===f.size&&s.lastModified===f.lastModified)){toast(`«${f.name}» مضاف من قبل، تم تخطيه.`,'err');continue}
+  const rec={id:uid(),title:f.name.replace(/\.[^.]+$/,''),author:'',specialty:Settings.spec[0],kind:SRC_TYPES[0],desc:'',keywords:[],
+   fileName:f.name,ext:e,size:f.size,lastModified:f.lastModified,mime:f.type,addedAt:Date.now(),updatedAt:Date.now(),file:f};
+  try{await DB.put('sources',rec);have.push(rec);n++}catch(err){toast(dbErr(err),'err');break}}
+ if(n){toast(`تمت إضافة ${n} ملف.`);if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}return n},
+ edit(id){DB.get('sources',id).then(s=>{const d=$('#dlg');d.innerHTML=`<h2>تعديل بيانات المصدر</h2><form id="sf">
+ <label>اسم الكتاب أو الملف</label><input name="title" required value="${esc(s.title)}">
+ <label>المؤلف</label><input name="author" value="${esc(s.author)}">
+ <label>التخصص</label><select name="specialty">${optList(Settings.spec,s.specialty)}</select>
+ <label>نوع المصدر</label><select name="kind">${optList(SRC_TYPES,s.kind)}</select>
+ <label>وصف مختصر</label><textarea name="desc">${esc(s.desc)}</textarea>
+ <label>الكلمات المفتاحية (افصل بينها بفاصلة)</label><input name="kw" value="${esc(s.keywords.join('، '))}">
+ <div class="row" style="margin-top:12px"><button>حفظ التعديلات</button><button type="button" class="sec" id="cx">إلغاء</button></div></form>`;
+ d.showModal();$('#cx').onclick=()=>d.close();
+ $('#sf').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);
+  Object.assign(s,{title:f.get('title').trim(),author:f.get('author').trim(),specialty:f.get('specialty'),kind:f.get('kind'),desc:f.get('desc').trim(),
+   keywords:f.get('kw').split(/[,،]/).map(x=>x.trim()).filter(Boolean),updatedAt:Date.now()});
+  try{await DB.put('sources',s);d.close();toast('تم حفظ التعديلات.');go()}catch(err){toast(dbErr(err),'err')}}})},
+ async remove(id){try{const s=await DB.get('sources',id);if(!s)return;
+  const ls=(await DB.all('lessons')).filter(l=>(l.sourceIds||[]).includes(id));
+  const msg=ls.length?`«${s.title}» مرتبط بـ ${ls.length} درس:\n${ls.slice(0,5).map(l=>'• '+l.title).join('\n')}${ls.length>5?'\n…':''}\n\nعند الحذف يُفصل المصدر عن هذه الدروس وتبقى الدروس نفسها كما هي. هل تريد المتابعة؟`:`حذف «${s.title}» نهائيًا مع ملفه؟`;
+  if(!confirm(msg))return;
+  await new Promise((ok,no)=>{const t=DB.db.transaction(['sources','lessons'],'readwrite');const L=t.objectStore('lessons');
+   ls.forEach(l=>{l.sourceIds=l.sourceIds.filter(x=>x!==id);L.put(l)});t.objectStore('sources').delete(id);
+   t.oncomplete=ok;t.onerror=t.onabort=()=>no(t.error||new Error('أُلغيت العملية'))});
+  toast(ls.length?`تم حذف المصدر وفصله عن ${ls.length} درس.`:'تم حذف المصدر.');go()}catch(e){toast('تعذّر حذف المصدر: '+(e.message||'خطأ غير معروف'),'err')}},
+ async download(id){try{const s=await DB.get('sources',id);if(!s||!s.file)return toast('لا يوجد ملف أصلي لهذا المصدر. أعد رفعه عبر «إرفاق الملف».','err');
+  const a=document.createElement('a');a.href=URL.createObjectURL(s.file);a.download=s.fileName;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}catch(e){toast('تعذّر التنزيل: '+e.message,'err')}},
+ attach(id){const i=document.createElement('input');i.type='file';i.accept='.pdf,.docx,.epub,.txt';
+  i.onchange=async()=>{const f=i.files[0];if(!f)return;try{const s=await DB.get('sources',id);
+   if(!EXT[extOf(f.name)])return toast('نوع الملف غير مدعوم.','err');
+   if(f.size!==s.size&&!confirm('حجم الملف يختلف عن الأصلي. هل هو الملف الصحيح؟'))return;
+   Object.assign(s,{file:f,fileName:f.name,ext:extOf(f.name),size:f.size,lastModified:f.lastModified,mime:f.type,updatedAt:Date.now()});
+   await DB.put('sources',s);toast('تم إرفاق الملف.');go()}catch(e){toast(dbErr(e),'err')}};i.click()}
+};
+
+/* ===== lessons.js ===== */
+const Lessons={async save(f,id,status){const old=id?await DB.get('lessons',id):null;const now=Date.now();
+ const l={...(old||{}),id:id||uid(),title:f.get('title').trim(),specialty:f.get('specialty'),topic:f.get('topic').trim(),audience:f.get('audience').trim(),
+  level:f.get('level').trim(),duration:f.get('duration').trim(),objectives:f.get('objectives').trim(),sourceIds:f.getAll('src'),notes:f.get('notes').trim(),
+  mode:f.get('mode'),status,createdAt:old?old.createdAt:now,updatedAt:now};
+ try{await DB.put('lessons',l);
+  const ps=(await DB.all('projects')).find(p=>p.lessonId===l.id);
+  await DB.put('projects',{id:ps?ps.id:uid(),lessonId:l.id,mode:l.mode,stage:'لم يبدأ التوليد',createdAt:ps?ps.createdAt:now,updatedAt:now});
+  toast(status==='draft'?'تم حفظ المسودة.':'تم حفظ الدرس.');location.hash='#lessons'}catch(e){toast(dbErr(e),'err')}},
+ async remove(id){try{const l=await DB.get('lessons',id);if(!l||!confirm(`حذف الدرس «${l.title}»؟ لا يمكن التراجع.`))return;
+  await DB.del('lessons',id);for(const p of await DB.all('projects'))if(p.lessonId===id)await DB.del('projects',p.id);toast('تم حذف الدرس.');go()}
+  catch(e){toast('تعذّر حذف الدرس: '+(e.message||'خطأ غير معروف'),'err')}}
+};
+
+/* ===== backup.js ===== */
+const b64=b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(b)});
+const Backup={async export(withFiles){try{const sources=[];
+  for(const s of await DB.all('sources')){const{file,...m}=s;sources.push(withFiles&&file?{...m,fileData:await b64(file)}:m)}
+  const data={format:'sla-backup',version:1,exportedAt:Date.now(),withFiles,sources,lessons:await DB.all('lessons'),projects:await DB.all('projects'),
+   settings:await DB.all('settings')};
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));
+  a.download='نسخة-احتياطية-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000);toast('تم تصدير النسخة الاحتياطية.')}
+  catch(e){toast('فشل التصدير: '+e.message,'err')}},
+ validate(d){if(!d||d.format!=='sla-backup')return'الملف ليس نسخة احتياطية لهذا التطبيق.';
+  if(d.version>DB.VER)return'النسخة أحدث من إصدار التطبيق الحالي.';
+  for(const k of['sources','lessons','projects','settings'])if(!Array.isArray(d[k]))return`حقل «${k}» مفقود أو تالف.`;
+  if(d.sources.concat(d.lessons,d.projects,d.settings).some(r=>!r||typeof r.id!=='string'))return'يوجد سجل بلا معرّف صالح.';
+  if(d.sources.some(s=>s.fileData&&typeof s.fileData!=='string'))return'بيانات ملف مصدر تالفة.';return''},
+ async import(file){try{let d;try{d=JSON.parse(await file.text())}catch{return toast('الملف ليس JSON صالحًا.','err')}
+  const bad=this.validate(d);if(bad)return toast(bad,'err');
+  const cur={};for(const k of DB.STORES)cur[k]=new Map((await DB.all(k)).map(r=>[r.id,r]));
+  const dup=['sources','lessons','projects'].reduce((n,k)=>n+d[k].filter(r=>cur[k].has(r.id)).length,0);
+  const lite=d.sources.filter(r=>!r.fileData).length;
+  if(!confirm(`سيتم استيراد ${d.sources.length} مصدر و${d.lessons.length} درس.${lite?`\nملاحظة: ${lite} مصدر بلا ملف أصلي في هذه النسخة، وسيُستورد ببياناته فقط ويحتاج إلى إعادة رفع الملف.`:''}\nهل تريد المتابعة؟`))return;
+  const replace=dup>0&&confirm(`يوجد ${dup} سجل مكرر.\nموافق = استبدال الموجود بما في النسخة (ملف المصدر الموجود لا يُفقد إن لم تحمل النسخة ملفًا).\nإلغاء = إبقاء الموجود وتخطي المكرر.`);
+  const R={s:{add:0,rep:0,skip:0,nofile:0},l:{add:0,rep:0,skip:0},p:{add:0,rep:0,skip:0},fail:0,msg:''};
+  for(const[k,g]of[['sources','s'],['lessons','l'],['projects','p']])for(const r of d[k]){
+   const old=cur[k].get(r.id);if(old&&!replace){R[g].skip++;continue}
+   try{const rec={...r};
+    if(k==='sources'){if(rec.fileData){rec.file=await(await fetch(rec.fileData)).blob()}else rec.file=old?old.file:null;delete rec.fileData;if(!rec.file)R.s.nofile++}
+    await DB.put(k,rec);R[g][old?'rep':'add']++}
+   catch(e){R.fail++;R.msg=R.msg||dbErr(e);if(e&&e.name==='QuotaExceededError')break}}
+  for(const r of d.settings){try{if(r.id==='specialties'&&cur.settings.has(r.id)){const m=[...new Set([...cur.settings.get(r.id).value,...r.value])];await DB.put('settings',{id:r.id,value:m})}
+   else if(!cur.settings.has(r.id)||replace)await DB.put('settings',r)}catch(e){R.fail++;R.msg=R.msg||dbErr(e)}}
+  await Settings.load();
+  const row=(t,x,ex='')=>`<p><b>${t}:</b> ${x.add} مستوردة، ${x.rep} مستبدلة، ${x.skip} متروكة لأنها مكررة${ex}</p>`;
+  const dl=$('#dlg');dl.innerHTML=`<h2>تقرير الاستيراد</h2>${row('المصادر',R.s,R.s.nofile?`.<br><span style="color:var(--bad)">منها ${R.s.nofile} مصدر استُورد ببياناته فقط بلا ملف أصلي؛ افتح المكتبة واضغط «إرفاق الملف» أو أعد رفعه.</span>`:'')}${row('الدروس',R.l)}${row('المشاريع',R.p)}${R.fail?`<p style="color:var(--bad)">تعذّر استيراد ${R.fail} سجل. السبب: ${esc(R.msg)}</p>`:''}<button id="cx">حسنًا</button>`;
+  dl.showModal();$('#cx').onclick=()=>{dl.close();go()}}
+  catch(e){toast('فشل الاستيراد: '+(e.message||'خطأ غير معروف'),'err')}}};
+
+/* ===== app.js : الواجهة والتوجيه ===== */
+const PAGES=[['dash','لوحة التحكم'],['library','مكتبتي ومصادري'],['new','إنشاء درس جديد'],['lessons','دروسي المحفوظة'],['quiz','الأسئلة والاختبارات'],['acts','التطبيقات والأنشطة'],['refs','الأدلة والمراجع'],['settings','إعدادات التطبيق']];
+const wip=(t,txt,ph)=>`<h2>${t}</h2><div class="card wip"><b>قيد التطوير</b><p>${txt}</p><p class="mut">يُنفَّذ في ${ph}. لا توجد وظائف فعلية في هذا القسم بعد.</p></div>`;
+const V={
+async dash(){const[s,l]=await Promise.all([DB.all('sources'),DB.all('lessons')]);const dr=l.filter(x=>x.status==='draft').length;
+ return`<h2>لوحة التحكم</h2><div class="grid"><div class="card stat"><b>${s.length}</b>مصدر في المكتبة</div><div class="card stat"><b>${l.length}</b>درس محفوظ</div><div class="card stat"><b>${dr}</b>مسودة</div></div>
+ ${s.length||l.length?'':'<div class="card"><p>لا توجد بيانات بعد. ابدأ بإضافة مصدر إلى مكتبتك أو إنشاء درس جديد.</p><div class="row"><a class="btn" href="#library">إضافة مصدر</a><a class="btn" href="#new">إنشاء درس</a></div></div>'}
+ <div class="card wip"><b>حالة المشروع: المرحلة الأولى</b><p class="mut">التطبيق الآن يحفظ المصادر والدروس ويديرها محليًا. قراءة الملفات وتحليلها وتوليد الدروس بالذكاء الاصطناعي لم تُنفَّذ بعد.</p></div>`},
+async library(){const s=(await DB.all('sources')).sort((a,b)=>b.addedAt-a.addedAt);
+ return`<h2>مكتبتي ومصادري</h2><div class="card"><label for="fi">إضافة ملفات (PDF، DOCX، EPUB، TXT)</label><input id="fi" type="file" multiple accept=".pdf,.docx,.epub,.txt">
+ <p class="mut">تُحفظ الملفات نفسها على هذا الجهاز داخل المتصفح. لا يُحلَّل محتواها في هذه المرحلة.</p></div>
+ <div class="card">${s.length?s.map(x=>`<div class="item"><div><b>${esc(x.title)}</b> <span class="tag">${EXT[x.ext]}</span><span class="tag">${esc(x.specialty)}</span><span class="tag">${esc(x.kind)}</span>${x.file?'':'<span class="tag" style="background:transparent;color:var(--bad);border:1px solid var(--bad)">الملف الأصلي غير موجود، أعد رفعه</span>'}<br>
+ <small>${x.author?'المؤلف: '+esc(x.author)+' — ':''}${fmtS(x.size)} — أُضيف ${fmtD(x.addedAt)}</small>${x.desc?`<br><small>${esc(x.desc)}</small>`:''}${x.keywords.length?`<br>${x.keywords.map(k=>`<span class="tag">${esc(k)}</span>`).join('')}`:''}</div>
+ <div class="row"><button class="sec" data-a="s-edit" data-id="${x.id}">تعديل</button>${x.file?`<button class="sec" data-a="s-dl" data-id="${x.id}">تنزيل</button>`:`<button class="sec" data-a="s-att" data-id="${x.id}">إرفاق الملف</button>`}<button class="bad" data-a="s-del" data-id="${x.id}">حذف</button></div></div>`).join(''):'<p class="mut">المكتبة فارغة. اختر ملفًا من الأعلى لإضافته.</p>'}</div>`},
+async new(){const q=location.hash.split('/')[1];const l=q?await DB.get('lessons',q):null;const src=await DB.all('sources');const v=k=>esc(l?.[k]||'');
+ return`<h2>${l?'تعديل الدرس':'إنشاء درس جديد'}</h2><form id="lf" class="card">
+ <label>عنوان الدرس</label><input name="title" required value="${v('title')}">
+ <label>التخصص</label><select name="specialty">${optList(Settings.spec,l?.specialty)}</select>
+ <label>الموضوع</label><input name="topic" value="${v('topic')}">
+ <label>الفئة المستهدفة</label><input name="audience" value="${v('audience')}">
+ <label>المستوى العلمي أو التعليمي</label><input name="level" value="${v('level')}">
+ <label>المدة الزمنية</label><input name="duration" placeholder="مثال: 45 دقيقة" value="${v('duration')}">
+ <label>الأهداف التعليمية</label><textarea name="objectives">${v('objectives')}</textarea>
+ <label>المصادر المعتمدة</label>${src.length?src.map(s=>`<label style="font-weight:400"><input type="checkbox" name="src" value="${s.id}" style="width:auto" ${l?.sourceIds?.includes(s.id)?'checked':''}> ${esc(s.title)}</label>`).join(''):'<p class="mut">لا توجد مصادر في المكتبة بعد.</p>'}
+ <label>ملاحظات إضافية</label><textarea name="notes">${v('notes')}</textarea>
+ <label>وضع التحضير</label>
+ <label style="font-weight:400"><input type="radio" name="mode" value="auto" style="width:auto" ${l?.mode!=='stage'?'checked':''}> التحضير التلقائي: توليد الدرس كاملًا (يُفعَّل بعد ربط الذكاء الاصطناعي)</label>
+ <label style="font-weight:400"><input type="radio" name="mode" value="stage" style="width:auto" ${l?.mode==='stage'?'checked':''}> التحضير المرحلي: مرحلة بمرحلة بموافقتك (يُفعَّل بعد ربط الذكاء الاصطناعي)</label>
+ <p class="mut">يُحفظ الوضع المختار الآن ويُستخدم عند تنفيذ التوليد في مرحلة لاحقة.</p>
+ <div class="row"><button data-s="saved">حفظ الدرس</button><button class="sec" data-s="draft">حفظ كمسودة</button></div></form>`},
+async lessons(){return`<h2>دروسي المحفوظة</h2><div class="card row"><input id="q" placeholder="ابحث في العنوان أو الموضوع…" style="flex:2 1 180px"><select id="sp" style="flex:1 1 140px"><option value="">كل التخصصات</option>${optList(Settings.spec)}</select></div><div class="card" id="ll"></div>`},
+quiz:()=>wip('الأسئلة والاختبارات','هنا ستُنشأ الاختبارات من محتوى الدروس.','المرحلة الخامسة'),
+acts:()=>wip('التطبيقات والأنشطة','هنا ستُنشأ الأنشطة والتمارين والمواقف التعليمية.','المرحلة الخامسة'),
+refs:()=>wip('الأدلة والمراجع','هنا سيُربط كل دليل بمصدره وتُدار حالات التحقق والمراجعة.','المرحلة السادسة'),
+async settings(){const est=navigator.storage?.estimate?await navigator.storage.estimate():null;const per=navigator.storage?.persisted?await navigator.storage.persisted():false;
+ return`<h2>إعدادات التطبيق</h2>
+ <div class="card"><b>التخزين</b><p>${est?`المستخدم ${fmtS(est.usage)} من ${fmtS(est.quota)} تقريبًا.`:'تعذّر قياس المساحة.'} الحماية من المسح التلقائي: <b>${per?'مفعّلة':'غير مفعّلة'}</b>.</p>
+ <button class="sec" data-a="persist">طلب حماية البيانات من المسح</button><p class="mut">بعض المتصفحات، خاصة على الآيفون، قد تمسح بيانات المواقع غير المستخدمة. خذ نسخة احتياطية دورية.</p></div>
+ <div class="card"><b>النسخ الاحتياطي</b><div class="row" style="margin-top:8px"><button data-a="exp-f">تصدير مع الملفات</button><button class="sec" data-a="exp-n">تصدير بدون الملفات (أخف)</button></div>
+ <label for="imp">استيراد نسخة احتياطية (JSON)</label><input id="imp" type="file" accept=".json,application/json"></div>
+ <div class="card"><b>قائمة التخصصات</b><p class="mut">يمكنك إضافة تخصصات جديدة دون تعديل الكود.</p><div>${Settings.spec.map(x=>`<span class="tag">${esc(x)}</span>`).join('')}</div>
+ <form id="spf" class="row" style="margin-top:8px"><input name="n" placeholder="اسم تخصص جديد" required style="flex:1 1 160px"><button>إضافة</button></form></div>
+ <div class="card"><b>نماذج الذكاء الاصطناعي</b><p class="mut">النماذج المربوطة: ${Object.keys(AI.providers).length||'لا شيء'}. الربط الفعلي مؤجل لمرحلة مستقلة عبر وسيط خلفي آمن، ولا تُخزَّن أي مفاتيح API في هذا التطبيق.</p></div>`}};
+
+async function renderLessonList(){const[l,src]=[await DB.all('lessons')];const q=($('#q')?.value||'').trim(),sp=$('#sp')?.value||'';
+ const r=l.filter(x=>(!sp||x.specialty===sp)&&(!q||(x.title+' '+x.topic).includes(q))).sort((a,b)=>b.updatedAt-a.updatedAt);
+ $('#ll').innerHTML=r.length?r.map(x=>`<div class="item"><div><b>${esc(x.title)}</b> <span class="tag">${esc(x.specialty)}</span><span class="tag">${x.status==='draft'?'مسودة':'محفوظ'}</span><br>
+ <small>${esc(x.topic)}${x.topic?' — ':''}أُنشئ ${fmtD(x.createdAt)} — عُدّل ${fmtD(x.updatedAt)}</small></div>
+ <div class="row"><a class="btn sec" style="background:transparent;color:var(--pri);text-decoration:none" href="#new/${x.id}">تعديل</a><button class="bad" data-a="l-del" data-id="${x.id}">حذف</button></div></div>`).join(''):`<p class="mut">${l.length?'لا نتائج مطابقة.':'لا توجد دروس محفوظة بعد.'}</p>`}
+
+async function go(){const p=(location.hash.slice(1)||'dash').split('/')[0];const k=V[p]?p:'dash';
+ $('#nav').innerHTML=PAGES.map(([id,t])=>`<a href="#${id}" class="${id===k?'on':''}">${t}</a>`).join('');
+ try{$('#view').innerHTML=await V[k]()}catch(e){$('#view').innerHTML=`<div class="card"><b>حدث خطأ</b><p>${esc(e.message)}</p></div>`;return}
+ if(k==='lessons'){renderLessonList();$('#q').oninput=$('#sp').onchange=renderLessonList}
+ if(k==='library')$('#fi').onchange=async e=>{await Library.add([...e.target.files]);go()};
+ if(k==='settings'){$('#imp').onchange=e=>e.target.files[0]&&Backup.import(e.target.files[0]);
+  $('#spf').onsubmit=async e=>{e.preventDefault();const n=new FormData(e.target).get('n').trim();
+   if(Settings.spec.includes(n))return toast('هذا التخصص موجود.','err');await Settings.set('specialties',[...Settings.spec,n]);toast('تمت إضافة التخصص.');go()}}
+ if(k==='new'){const f=$('#lf');let st='saved';f.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>st=b.dataset.s);
+  f.onsubmit=e=>{e.preventDefault();Lessons.save(new FormData(f),location.hash.split('/')[1],st)}}
+ window.scrollTo(0,0)}
+
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b)return;const{a,id}=b.dataset;
+ if(a==='s-edit')Library.edit(id);else if(a==='s-del')Library.remove(id);else if(a==='s-dl')Library.download(id);else if(a==='s-att')Library.attach(id);
+ else if(a==='l-del')Lessons.remove(id);else if(a==='exp-f')Backup.export(true);else if(a==='exp-n')Backup.export(false);
+ else if(a==='persist'){const ok=navigator.storage?.persist&&await navigator.storage.persist();toast(ok?'تم تفعيل الحماية.':'لم يمنح المتصفح الحماية. أبقِ نسخة احتياطية.',ok?'ok':'err');go()}});
+window.addEventListener('hashchange',go);
+(async()=>{try{await DB.open();await Settings.load();go()}catch(e){$('#view').innerHTML=`<div class="card"><b>تعذّر فتح قاعدة البيانات</b><p>${esc(e.message)}<br>قد يكون التصفح الخاص مفعّلًا أو التخزين معطّلًا في المتصفح.</p></div>`}})();
+</script>
+</body>
+</html>
