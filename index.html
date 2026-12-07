@@ -540,26 +540,37 @@ const AIEd={async sections(){if(!await aiOk())return;Editor.sync();const L=Edito
 /* ===== prep.js : المرحلة (أ) تحضير المادة تلقائيًا من الكتب. الاقتباسات المقترحة تبقى في سجل التحضير (projects) ولا تدخل «مقتطفاتي» ولا المسودات إلا باعتمادك ===== */
 const PSTOP=new Set(['في','من','عن','على','إلى','الى','حول','ما','هو','هي','هذا','هذه','و','أو','او','ثم','مع','بين','كيف','لماذا']);
 const PREP_LBL={running:'جارٍ العمل',done:'اكتمل',empty:'لم يُعثر على مادة كافية',failed:'تعذّر الإكمال'};
-const PB=8,PMAX=64,PWIN=1800;
+const PB=6,PMAX=150,PWIN=7000;
+/* تطبيع مع توحيد المسافات (لمطابقة بداية المقتطف ونهايته مهما اختلف فاصل الأسطر) */
+const nmap2=t=>{let s='';const m=[];let sp=false;for(let i=0;i<t.length;i++){const c=t[i];if(NR.test(c))continue;if(/\s/.test(c)){if(!sp&&s.length){s+=' ';m.push(i);sp=true}continue}sp=false;s+=c.replace(/[أإآٱ]/,'ا').replace('ى','ي');m.push(i)}return{s,m}};
+/* استخراج مقتطف بمدى: يحدد النموذج بدايته ونهايته فقط، والتطبيق ينسخ ما بينهما حرفيًا من نص الكتاب */
+const verifyR=(it,sel)=>{const f=String(it.from||it.quote||''),t=String(it.to||''),fs=nmap2(f).s.trim();if(fs.length<3)return{st:'bad'};
+ const order=[sel.find(u=>u.n===+it.unit),...sel].filter(Boolean);
+ for(const u of order){const A=nmap2(u.text),i=A.s.indexOf(fs);if(i<0)continue;const a=A.m[i];let b=-1;
+  const ts=nmap2(t).s.trim();if(ts.length>=3){const j=A.s.indexOf(ts,i+fs.length);if(j>=0)b=A.m[j+ts.length-1]+1}
+  if(b<0){const k=u.text.indexOf('\n',A.m[i+fs.length-1]);b=k<0?u.text.length:k}
+  while(NR.test(u.text[b]||''))b++;
+  const text=u.text.slice(a,b).trim();if(text.length<3)continue;return{kind:it.kind,u,start:a,text,st:'norm'}}
+ return{st:'bad'}};
 const nn=t=>nmap(t).s.replace(/\s+/g,' ').trim();
-const parr=x=>Array.isArray(x)?x.filter(s=>typeof s==='string').map(s=>s.trim()).filter(Boolean).slice(0,30):[];
+const parr=x=>Array.isArray(x)?x.filter(s=>typeof s==='string').map(s=>s.trim()).filter(Boolean).slice(0,60):[];
 const KWP=`أنت مساعد لتحضير الدروس العلمية. أعطني كلمات وعبارات للبحث بها داخل الكتب عن موضوع الدرس التالي. أعد JSON فقط: {"phrases":["عبارة من كلمتين أو أكثر"],"keywords":["كلمة مفردة"]}
-القواعد: حتى 8 عبارات وحتى 20 كلمة، تشمل المرادفات والتعبيرات القريبة والمشتقات الشائعة. اكتب الكلمات بلا «ال» التعريف. لا تذكر شرحًا ولا مراجع ولا معلومات علمية.
+القواعد: حتى 15 عبارة وحتى 40 كلمة، تشمل: المرادفات والتعبيرات القريبة، والمشتقات الشائعة، والمفاهيم المتصلة بالموضوع (أسبابه وثمراته وعلاماته وأضداده ومراتبه وأنواعه)، وعناوين أبواب الكتب المتعلقة به، وألفاظ آيات وأحاديث وآثار مشهورة فيه (للبحث بها فقط). اكتب الكلمات بلا «ال» التعريف. لا تذكر شرحًا ولا مراجع ولا معلومات علمية.
 موضوع الدرس: `;
-const PREPQ=t=>`أنت مساعد لتحضير الدروس العلمية. موضوع الدرس: «${t}». أمامك مقاطع مرقّمة بعلامة [[مقطع N]] من كتب المستخدم. اختر منها ما يخدم موضوع الدرس فعلًا واستخرج منه اقتباسات.
-أعد JSON فقط: {"items":[{"kind":"دليل أو فائدة أو تعريف أو آية أو حديث أو قول أو أثر","unit":N,"quote":"..."}]}
-القواعد: (1) quote نسخ حرفي من المقطع بلا أي تغيير أو اختصار أو إضافة، ولا يزيد على 400 حرف. (2) لا تخترع شيئًا ليس في المقاطع، ولا تذكر مرجعًا أو اسمًا من عندك. (3) اذكر رقم المقطع الصحيح. (4) تجاهل المقاطع غير المتصلة بالموضوع فعلًا، ويجوز أن تعيد قائمة فارغة. (5) حتى 6 اقتباسات.
+const PREPQ=t=>`أنت مساعد لتحضير الدروس العلمية. موضوع الدرس: «${t}». أمامك مقاطع مرقّمة بعلامة [[مقطع N]] من كتب المستخدم. اختر منها كل ما يخدم موضوع الدرس أو مرادفاته أو لوازمه، ووسّع في الاختيار.
+أعد JSON فقط: {"items":[{"kind":"دليل أو فائدة أو تعريف أو آية أو حديث أو قول أو أثر","unit":N,"from":"أول 6 إلى 10 كلمات من المقتطف منسوخة حرفيًا","to":"آخر 6 إلى 10 كلمات من المقتطف منسوخة حرفيًا"}]}
+القواعد: (1) لا تكتب المقتطف نفسه؛ اكتب بدايته ونهايته فقط، وسيستخرج البرنامج كل ما بينهما حرفيًا من الكتاب. (2) انسخ from وto حرفيًا من المقطع بلا أي تغيير، وكلاهما من المقطع نفسه، ويأتي to بعد from. (3) يجوز أن يكون المقتطف طويلًا (فقرة أو عدة فقرات أو المقطع كله) ما دام متصلًا بالموضوع وتامّ المعنى، يبدأ من أول الفكرة وينتهي بنهايتها، ولا تقطعه في وسط كلام. (4) اختر كل ما يفيد في درس شامل: التعريفات، والأدلة من الآيات والأحاديث، وأقوال السلف والعلماء وآثارهم، والفوائد، والقصص والمواقف، والأنواع والمراتب، والعلامات والثمرات والأسباب. (5) لا تخترع شيئًا، ولا تذكر مرجعًا أو اسمًا من عندك. (6) اذكر رقم المقطع الصحيح. (7) تجاهل المقاطع غير المتصلة بالموضوع فعلًا، ويجوز أن تعيد قائمة فارغة. (8) حتى 12 مقتطفًا لكل دفعة.
 المقاطع:
 `;
 const Prep={busy:false,
  async list(){return(await DB.all('projects')).filter(r=>r.type==='prep').sort((a,b)=>b.createdAt-a.createdAt)},
  async save(r){r.updatedAt=Date.now();await DB.put('projects',r)},
- async start(){if(this.busy)return toast('هناك عملية تحضير جارية.','err');const title=($('#pt').value||'').trim();if(!title)return toast('اكتب عنوان الدرس.','err');
+ async start(){if(this.busy)return toast('هناك عملية تحضير جارية.','err');const title=($('#pt').value||'').trim();if(!title)return toast('اكتب عنوان الدرس.','err');const cap=+(($('#pcap')||{}).value)||PMAX;
   const mt=new Map((await DB.all('texts')).map(m=>[m.id,m]));let ids=$('#pa').checked?[...mt.keys()]:[...document.querySelectorAll('#pl input:checked')].map(i=>i.value);ids=ids.filter(i=>mt.has(i));
   if(!ids.length)return toast('لا توجد كتب بنص مستخرج للبحث فيها. استخرج النص من المكتبة أولًا، أو اختر كتبًا.','err');
   if(!LS.get(KEYN))return toast('أدخل مفتاح Gemini أولًا من الإعدادات.','err');if(!await aiOk())return;
-  if(!confirm(`سيُرسل إلى Gemini (خدمة خارجية): عنوان الدرس، ثم مقاطع مرشحة من الكتب المحددة (${ids.length} كتاب) على دفعات، كل مقطع بحد أقصى نحو ${PWIN} حرف، وبما لا يزيد على ${PMAX} مقطعًا. لا تُرسل الكتب كاملة. هل توافق؟`))return;
-  const r={id:uid(),type:'prep',title,sourceIds:ids,stage:'kw',bi:0,kw:{phrases:[],keywords:[]},cands:[],items:[],status:'running',error:'',createdAt:Date.now(),updatedAt:Date.now()};
+  if(!confirm(`سيُرسل إلى Gemini (خدمة خارجية): عنوان الدرس، ثم مقاطع مرشحة من الكتب المحددة (${ids.length} كتاب) على دفعات، كل مقطع بحد أقصى نحو ${PWIN} حرف، وبما لا يزيد على ${cap} مقطعًا. لا تُرسل الكتب كاملة. هل توافق؟`))return;
+  const r={id:uid(),type:'prep',title,cap,sourceIds:ids,stage:'kw',bi:0,kw:{phrases:[],keywords:[]},cands:[],items:[],status:'running',error:'',createdAt:Date.now(),updatedAt:Date.now()};
   try{await DB.put('projects',r)}catch(e){return toast(dbErr(e),'err')}
   location.hash='#prep/'+r.id;this.run(r.id)},
  async run(id){if(this.busy)return;this.busy=true;let r;
@@ -577,13 +588,13 @@ const Prep={busy:false,
    rq.onsuccess=()=>{const c=rq.result;if(!c)return ok(out);const u=c.value;
     if(ids.has(u.sid)&&mt.get(u.sid)===u.ver){const{s,m}=nmap(u.text);let sc=0,bw=0,pos=-1;for(const[t,w]of terms){const i=s.indexOf(t);if(i>=0){sc+=w;if(w>bw){bw=w;pos=m[i]}}}if(sc>0)out.push({id:u.id,sid:u.sid,n:u.n,label:u.label,ver:u.ver,sc,pos})}
     c.continue()};rq.onerror=()=>no(rq.error)});
-  res.sort((a,b)=>b.sc-a.sc);const strong=res.filter(x=>x.sc>=2);return(strong.length>=5?strong:res).slice(0,PMAX)},
+  res.sort((a,b)=>b.sc-a.sc);const strong=res.filter(x=>x.sc>=2);return(strong.length>=5?strong:res).slice(0,r.cap||PMAX)},
  async batch(r){const sel=[];for(const c of r.cands.slice(r.bi*PB,(r.bi+1)*PB)){const u=await DB.get('textunits',c.id);if(u&&u.ver===c.ver)sel.push({n:sel.length+1,text:u.text,_c:c,_u:u})}
   if(!sel.length)return;
   const body=sel.map(x=>{const t=x.text,p=Math.max(0,x._c.pos);return`[[مقطع ${x.n}]]\n${t.length>PWIN?t.slice(Math.max(0,p-400),p+PWIN-400):t}`}).join('\n\n');
   const j=jparse(await AI.generate('gemini',PREPQ(r.title)+body,{json:true,task:'prep'}));
-  for(const it of(Array.isArray(j.items)?j.items:[])){const v=verifyQ(it,sel);if(v.st==='bad')continue;const nt=nn(v.text);if(nt.length<3)continue;
-   if(r.items.some(o=>{const a=nn(o.text);return a.includes(nt)||nt.includes(a)}))continue;
+  for(const it of(Array.isArray(j.items)?j.items:[])){const v=verifyR(it,sel);if(v.st==='bad')continue;const nt=nn(v.text);if(nt.length<3)continue;
+   const ov=r.items.findIndex(o=>{const a=nn(o.text);return a.includes(nt)||nt.includes(a)});if(ov>=0){const o=r.items[ov],a=nn(o.text);if(o.st==='pending'&&o.sid===v.u._c.sid&&nt.length>a.length&&nt.includes(a))r.items.splice(ov,1);else continue}
    const sid=v.u._c.sid,src=await DB.get('sources',sid),tx=await DB.get('texts',sid);
    r.items.push({sid,n:v.u._u.n,label:v.u._u.label,ver:v.u._c.ver,type:tx?tx.unitType:'section',ocr:!!(tx&&tx.ocr),start:v.start,text:v.text,kind:KINDS.includes(v.kind)?v.kind:'أخرى',title:src?src.title:'',author:src?(src.author||''):'',st:'pending'})}},
  paint(r){const s=$('#ps'),v=$('#pv');if(!s||!v||location.hash.split('/')[1]!==r.id)return;const run=r.status==='running'&&this.busy,nb=Math.ceil((r.cands||[]).length/PB);
@@ -1129,8 +1140,9 @@ async prep(){const rid=location.hash.split('/')[1],s=await DB.all('sources'),mt=
  <label style="font-weight:400"><input type="radio" name="pm" id="pa" checked style="width:auto"> جميع الكتب ذات النص المستخرج (${ok.length})</label>
  <label style="font-weight:400"><input type="radio" name="pm" style="width:auto"> كتب محددة</label>
  <div id="pl" style="display:none">${ok.map(x=>`<label style="font-weight:400"><input type="checkbox" value="${x.id}" style="width:auto"> ${esc(x.title)}</label>`).join('')}</div>
- <p class="mut">يبحث التطبيق محليًا في نصوص كتبك، ثم يرسل مقاطع مرشحة فقط (لا الكتب كاملة) إلى Gemini على دفعات ليختار منها. تُعرض النتيجة لمراجعتك، ولا يُحفظ شيء في مقتطفاتك قبل اعتمادك.</p>
- <div class="row"><button data-a="pv-new">ابحث وحضّر المادة</button></div></div>
+ <p class="mut">يبحث التطبيق محليًا في نصوص كتبك بكلمات ومرادفات واسعة، ثم يرسل مقاطع مرشحة فقط (لا الكتب كاملة) إلى Gemini على دفعات ليحدد منها بداية كل مقتطف ونهايته، فيستخرج التطبيق المقتطف كاملًا حرفيًا من الكتاب مهما طال. تُعرض النتيجة لمراجعتك، ولا يُحفظ شيء في مقتطفاتك قبل اعتمادك.</p>
+ <label for="pcap">سعة البحث</label><select id="pcap"><option value="64">عادي (حتى 64 مقطعًا)</option><option value="150" selected>واسع (حتى 150 مقطعًا)</option><option value="300">موسّع (حتى 300 مقطع، أبطأ)</option></select>
+ <div class="row" style="margin-top:10px"><button data-a="pv-new">ابحث وحضّر المادة</button></div></div>
  ${rid?'<div class="card" id="ps"></div><div id="pv"></div>':''}
  <div class="card"><b>عمليات التحضير السابقة</b>${rs.length?rs.map(r=>`<div class="item"><div><b>${esc(r.title)}</b> <span class="tag">${PREP_LBL[r.status]||''}</span><br><small>${fmtD(r.createdAt)} — ${r.items.length} اقتباس</small></div><a class="btn sec" style="background:transparent;color:var(--pri);text-decoration:none" href="#prep/${r.id}">فتح</a></div>`).join(''):'<p class="mut">لا توجد عمليات بعد.</p>'}</div>`},
 async lessons(){return`<h2>دروسي المحفوظة</h2><div class="card row"><input id="q" placeholder="ابحث في العنوان أو الموضوع…" style="flex:2 1 180px"><select id="sp" style="flex:1 1 140px"><option value="">كل التخصصات</option>${optList(Settings.spec)}</select></div><div class="card" id="ll"></div>`},
